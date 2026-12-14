@@ -273,7 +273,7 @@ static void draw_trainer(void) {
     // цвет сообщения зависит от состояния игры
     if (g.state == STATE_WIN) glColor3f(0.3f, 1.0f, 0.4f);
     else if (g.state == STATE_FAIL) glColor3f(1.0f, 0.5f, 0.3f);
-    else if (g.state == STATE_SOLUTION_PAUSE || g.state == STATE_SOLUTION_ANIM)
+    else if (g.state == STATE_SOLUTION_PAUSE || g.state == STATE_SOLUTION_ANIM)  
         glColor3f(0.4f, 0.85f, 1.0f);
     else glColor3f(0.88f, 0.88f, 0.7f);
     draw_text(10, WIN_H - 16, g.message);
@@ -350,7 +350,7 @@ void mouse_click(int btn, int state, int x, int y) {
         else panning = 0;
         return;
     }
-
+    
     if (btn == 3 || btn == 4) {
         if (IS_TRAINER_SCREEN() || IS_VIZ_SCREEN()) {
             float factor = (btn == 3) ? 1.12f : (1.0f / 1.12f);
