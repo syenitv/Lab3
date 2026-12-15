@@ -5,16 +5,16 @@
 #define RB_STEP_ROT_LEFT  1
 #define RB_STEP_ROT_RIGHT 2
 
-typedef enum { RB_RED, RB_BLACK } RBColor;
+typedef enum { RB_RED = 0, RB_BLACK = 1 } RBColor;
 
 typedef struct RBNode {
-    int key;
     struct RBNode* left;
     struct RBNode* right;
     struct RBNode* parent;
-    RBColor color;
     float x, y;
     float target_x, target_y;
+    int key;
+    unsigned char color;
 } RBNode;
 
 typedef struct {
@@ -26,8 +26,8 @@ typedef struct {
 } RBStep;
 
 /* Предикаты */
-int rb_is_red(RBNode* n);
-int rb_is_black(RBNode* n);
+static inline int rb_is_red(RBNode* n) { return n && n->color == RB_RED; }
+static inline int rb_is_black(RBNode* n) { return !n || n->color == RB_BLACK; }
 
 /* Создание / освобождение / копирование */
 RBNode* rb_create_node(int key);
