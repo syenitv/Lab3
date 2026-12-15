@@ -87,5 +87,7 @@ typedef struct {
 extern SplayProfileStats g_splay_stats;
 double splay_profile_now_ms(void);
 
+// Запуск стартового бенчмарка (без отрисовки)
+void splay_run_startup_benchmark(void);
 
 #endif
