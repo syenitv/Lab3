@@ -4,6 +4,11 @@
 #include <string.h>
 #include <math.h>
 
+#define RB_POOL_SIZE 300000
+static RBNode  rb_pool[RB_POOL_SIZE];
+static int     rb_pool_next = 0;
+static RBNode* rb_free_list = NULL;
+
 /* ??????????????????????????????????????????????????????
    Предикаты цвета
 ?????????????????????????????????????????????????????? */
@@ -14,8 +19,18 @@ int rb_is_black(RBNode* n) { return !n || n->color == RB_BLACK; }
    Создание / освобождение / копирование
 ?????????????????????????????????????????????????????? */
 RBNode* rb_create_node(int key) {
-    RBNode* n = (RBNode*)malloc(sizeof(RBNode));
-    if (!n) { printf("Memory error\n"); exit(1); }
+    RBNode* n;
+    if (rb_free_list) {
+        n = rb_free_list;
+        rb_free_list = n->parent;
+    }
+    else if (rb_pool_next < RB_POOL_SIZE) {
+        n = &rb_pool[rb_pool_next++];
+    }
+    else {
+        printf("RB pool exhausted!\n");
+        exit(1);
+    }
     n->key = key;
     n->left = n->right = n->parent = NULL;
     n->color = RB_RED;
@@ -23,11 +38,17 @@ RBNode* rb_create_node(int key) {
     return n;
 }
 
+void rb_free_node(RBNode* n) {
+    if (!n) return;
+    n->parent = rb_free_list;
+    rb_free_list = n;
+}
+
 void rb_free_tree(RBNode* root) {
     if (!root) return;
     rb_free_tree(root->left);
     rb_free_tree(root->right);
-    free(root);
+    rb_free_node(root);
 }
 
 RBNode* rb_copy_tree(RBNode* root) {
@@ -163,7 +184,7 @@ RBNode* rb_insert(RBNode* root, int key) {
         y = x;
         if (key < x->key) x = x->left;
         else if (key > x->key) x = x->right;
-        else { free(z); return root; }
+        else { rb_free_node(z); return root; }
     }
     z->parent = y;
     if (!y) root = z;
@@ -181,7 +202,7 @@ RBNode* rb_insert_raw(RBNode* root, int key) {
         y = x;
         if (key < x->key)       x = x->left;
         else if (key > x->key)  x = x->right;
-        else { free(z); return root; }
+        else { rb_free_node(z); return root; }
     }
     z->parent = y;
     if (!y)              root = z;
@@ -310,7 +331,7 @@ RBNode* rb_delete(RBNode* root, int key) {
         y->left->parent = y;
         y->color = z->color;
     }
-    free(z);
+    rb_free_node(z);
     if (y_orig == RB_BLACK)
         root = fix_delete(root, x, x_parent);
     return root;
@@ -425,12 +446,9 @@ static void fix_violations(RBNode* sim, RBNode* n, RBStep* steps, int* count) {
                 sim = rotate_right_rb(sim, gp);
 
                 {
-                    RBNode* new_root_node = rb_find_node(sim, n->key);
-                    if (new_root_node) {
-                        snprintf(lbl, 80, "Recolor %d BLACK after rotation", n->key);
-                        push_rb_step(steps, count, n->key, RB_STEP_RECOLOR, RB_BLACK, lbl);
-                        new_root_node->color = RB_BLACK;
-                    }
+                    snprintf(lbl, 80, "Recolor %d BLACK after rotation", n->key);
+                    push_rb_step(steps, count, n->key, RB_STEP_RECOLOR, RB_BLACK, lbl);
+                    n->color = RB_BLACK;
                 }
                 snprintf(lbl, 80, "Recolor %d RED after rotation", gp->key);
                 push_rb_step(steps, count, gp->key, RB_STEP_RECOLOR, RB_RED, lbl);
@@ -445,12 +463,9 @@ static void fix_violations(RBNode* sim, RBNode* n, RBStep* steps, int* count) {
                 sim = rotate_left_rb(sim, gp);
 
                 {
-                    RBNode* new_root_node = rb_find_node(sim, n->key);
-                    if (new_root_node) {
-                        snprintf(lbl, 80, "Recolor %d BLACK after rotation", n->key);
-                        push_rb_step(steps, count, n->key, RB_STEP_RECOLOR, RB_BLACK, lbl);
-                        new_root_node->color = RB_BLACK;
-                    }
+                    snprintf(lbl, 80, "Recolor %d BLACK after rotation", n->key);
+                    push_rb_step(steps, count, n->key, RB_STEP_RECOLOR, RB_BLACK, lbl);
+                    n->color = RB_BLACK;
                 }
                 snprintf(lbl, 80, "Recolor %d RED after rotation", gp->key);
                 push_rb_step(steps, count, gp->key, RB_STEP_RECOLOR, RB_RED, lbl);

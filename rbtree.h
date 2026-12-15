@@ -32,6 +32,7 @@ int rb_is_black(RBNode* n);
 /* Создание / освобождение / копирование */
 RBNode* rb_create_node(int key);
 void    rb_free_tree(RBNode* root);
+void    rb_free_node(RBNode* n);
 RBNode* rb_copy_tree(RBNode* root);
 RBNode* rb_insert_raw(RBNode* root, int key);
 
