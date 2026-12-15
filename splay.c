@@ -7,7 +7,7 @@
 #include <time.h>
 #include <windows.h>
 
-#define SPLAY_USE_OPTIMIZED 0   // 1 — быстрая версия, 0 — исходная
+#define SPLAY_USE_OPTIMIZED 1   // 1 — быстрая версия, 0 — исходная
 #define SPLAY_MAX_STACK 2048
 
 SplayProfileStats g_splay_stats = { 0 };
@@ -406,10 +406,13 @@ int compute_splay_steps(SplayNode* root, int key, SplayStep* steps, int* count) 
     *count = 0;
     if (!root) return 0;
 
+    // --- ЗАМЕР ВРЕМЕНИ ---
     double t_start = splay_profile_now_ms();
     long long parent_searches_before = g_splay_stats.total_parent_searches;
+    // ---------------------
 
     SplayNode* sim = splay_copy_tree(root);
+
     SplayNode* path[SPLAY_MAX_STACK];
     int len = splay_get_path(sim, key, path, SPLAY_MAX_STACK);
 
@@ -419,12 +422,12 @@ int compute_splay_steps(SplayNode* root, int key, SplayStep* steps, int* count) 
         g_splay_stats.last_steps_ms = elapsed;
         g_splay_stats.total_steps_ms += elapsed;
         g_splay_stats.steps_count++;
+        g_splay_stats.last_tree_size = 0;
         g_splay_stats.last_parent_searches =
             g_splay_stats.total_parent_searches - parent_searches_before;
         return 0;
     }
 
-    int c = 0;              /* локальный счётчик — нет алиасинга с steps */
     int idx = len - 1;
 
     while (idx > 0) {
@@ -435,10 +438,11 @@ int compute_splay_steps(SplayNode* root, int key, SplayStep* steps, int* count) 
             int x_left = (p->left == x);
             int dir = x_left ? 1 : -1;
 
-            SplayStep* s = &steps[c++];
-            s->node_key = p->key;
-            s->direction = dir;
-            strcpy(s->label, dir == 1 ? "Zig (right)" : "Zig (left)");
+            SplayStep step;
+            step.node_key = p->key;
+            step.direction = dir;
+            snprintf(step.label, 80, "Zig (%s)", dir == 1 ? "right" : "left");
+            steps[(*count)++] = step;
 
             do_zig(&sim, p, x, x_left);
             idx = 0;
@@ -446,23 +450,24 @@ int compute_splay_steps(SplayNode* root, int key, SplayStep* steps, int* count) 
         else {
             SplayNode* g = path[idx - 2];
             SplayNode* gp = (idx >= 3) ? path[idx - 3] : NULL;
+
             int p_left = (g->left == p);
             int x_left = (p->left == x);
 
             if (p_left == x_left) {
                 int dir = p_left ? 1 : -1;
 
-                SplayStep* s1 = &steps[c++];
-                s1->node_key = g->key;
-                s1->direction = dir;
-                strcpy(s1->label, dir == 1 ? "Zig-zig (1/2) right"
-                    : "Zig-zig (1/2) left");
+                SplayStep step1, step2;
+                step1.node_key = g->key;
+                step1.direction = dir;
+                snprintf(step1.label, 80, "Zig-zig (1/2) %s", dir == 1 ? "right" : "left");
 
-                SplayStep* s2 = &steps[c++];
-                s2->node_key = p->key;
-                s2->direction = dir;
-                strcpy(s2->label, dir == 1 ? "Zig-zig (2/2) right"
-                    : "Zig-zig (2/2) left");
+                step2.node_key = p->key;
+                step2.direction = dir;
+                snprintf(step2.label, 80, "Zig-zig (2/2) %s", dir == 1 ? "right" : "left");
+
+                steps[(*count)++] = step1;
+                steps[(*count)++] = step2;
 
                 do_zig_zig(&sim, gp, g, p, x, p_left);
             }
@@ -470,17 +475,17 @@ int compute_splay_steps(SplayNode* root, int key, SplayStep* steps, int* count) 
                 int dir1 = x_left ? 1 : -1;
                 int dir2 = p_left ? 1 : -1;
 
-                SplayStep* s1 = &steps[c++];
-                s1->node_key = p->key;
-                s1->direction = dir1;
-                strcpy(s1->label, dir1 == 1 ? "Zig-zag (1/2) right"
-                    : "Zig-zag (1/2) left");
+                SplayStep step1, step2;
+                step1.node_key = p->key;
+                step1.direction = dir1;
+                snprintf(step1.label, 80, "Zig-zag (1/2) %s", dir1 == 1 ? "right" : "left");
 
-                SplayStep* s2 = &steps[c++];
-                s2->node_key = g->key;
-                s2->direction = dir2;
-                strcpy(s2->label, dir2 == 1 ? "Zig-zag (2/2) right"
-                    : "Zig-zag (2/2) left");
+                step2.node_key = g->key;
+                step2.direction = dir2;
+                snprintf(step2.label, 80, "Zig-zag (2/2) %s", dir2 == 1 ? "right" : "left");
+
+                steps[(*count)++] = step1;
+                steps[(*count)++] = step2;
 
                 do_zig_zag(&sim, gp, g, p, x, p_left, x_left);
             }
@@ -490,7 +495,6 @@ int compute_splay_steps(SplayNode* root, int key, SplayStep* steps, int* count) 
         }
     }
 
-    *count = c;             /* записываем счётчик один раз в конце */
     splay_free_tree(sim);
 
     double elapsed = splay_profile_now_ms() - t_start;
