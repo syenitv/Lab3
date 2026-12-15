@@ -5,27 +5,19 @@
 #include <math.h>
 #include <GL/glut.h> 
 #include <time.h>
-#ifdef _WIN32
-#  define WIN32_LEAN_AND_MEAN
-#  include <windows.h>
-#endif
+#include <windows.h>
+
 #define SPLAY_USE_OPTIMIZED 0   // 1 — быстрая версия, 0 — исходная
 #define SPLAY_MAX_STACK 2048
 
 SplayProfileStats g_splay_stats = { 0 };
 
 double splay_profile_now_ms(void) {
-#ifdef _WIN32
     static LARGE_INTEGER freq = { 0 };
     LARGE_INTEGER now;
     if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
     return (double)now.QuadPart * 1000.0 / (double)freq.QuadPart;
-#else
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0;
-#endif
 }
 
 // ------------------------------------------------------------
@@ -42,61 +34,23 @@ SplayNode* splay_create_node(int key) {
 
 void splay_free_tree(SplayNode* root) {
     if (!root) return;
-    SplayNode* stack[SPLAY_MAX_STACK];
-    int top = 0;
-    stack[top++] = root;
-    while (top > 0) {
-        SplayNode* n = stack[--top];
-        if (n->left)  stack[top++] = n->left;
-        if (n->right) stack[top++] = n->right;
-        free(n);
-    }
+    splay_free_tree(root->left);
+    splay_free_tree(root->right);
+    free(root);
 }
 
 SplayNode* splay_copy_tree(SplayNode* root) {
     if (!root) return NULL;
-
-    typedef struct {
-        SplayNode* src;
-        SplayNode* dst;
-    } CopyFrame;
-
-    SplayNode* new_root = splay_create_node(root->key);
-    new_root->x = root->x;
-    new_root->y = root->y;
-    new_root->target_x = root->target_x;
-    new_root->target_y = root->target_y;
-
-    CopyFrame stack[SPLAY_MAX_STACK];
-    int top = 0;
-    stack[top++] = (CopyFrame){ root, new_root };
-
-    while (top > 0) {
-        CopyFrame f = stack[--top];
-
-        if (f.src->left) {
-            SplayNode* nl = splay_create_node(f.src->left->key);
-            nl->x = f.src->left->x;
-            nl->y = f.src->left->y;
-            nl->target_x = f.src->left->target_x;
-            nl->target_y = f.src->left->target_y;
-            f.dst->left = nl;
-            stack[top++] = (CopyFrame){ f.src->left, nl };
-        }
-
-        if (f.src->right) {
-            SplayNode* nr = splay_create_node(f.src->right->key);
-            nr->x = f.src->right->x;
-            nr->y = f.src->right->y;
-            nr->target_x = f.src->right->target_x;
-            nr->target_y = f.src->right->target_y;
-            f.dst->right = nr;
-            stack[top++] = (CopyFrame){ f.src->right, nr };
-        }
-    }
-
-    return new_root;
+    SplayNode* new_node = splay_create_node(root->key);
+    new_node->x = root->x;
+    new_node->y = root->y;
+    new_node->target_x = root->target_x;
+    new_node->target_y = root->target_y;
+    new_node->left = splay_copy_tree(root->left);
+    new_node->right = splay_copy_tree(root->right);
+    return new_node;
 }
+
 
 int splay_find_key(SplayNode* root, int key) {
     while (root) {
@@ -139,42 +93,18 @@ void splay_max_depth(SplayNode* root, int depth, int* max) {
 // ------------------------------------------------------------
 void splay_collect_keys(SplayNode* root, int* arr, int* idx) {
     if (!root) return;
-    SplayNode* stack[SPLAY_MAX_STACK];
-    int top = 0;
-    stack[top++] = root;
-
-    while (top > 0) {
-        SplayNode* n = stack[--top];
-        arr[(*idx)++] = n->key;
-        if (n->right) stack[top++] = n->right;
-        if (n->left)  stack[top++] = n->left;
-    }
+    arr[(*idx)++] = root->key;
+    splay_collect_keys(root->left, arr, idx);
+    splay_collect_keys(root->right, arr, idx);
 }
 
 int splay_is_valid_bst(SplayNode* root, int min, int max) {
     if (!root) return 1;
-
-    typedef struct {
-        SplayNode* n;
-        int mn;
-        int mx;
-    } BstFrame;
-
-    BstFrame stack[SPLAY_MAX_STACK];
-    int top = 0;
-    stack[top++] = (BstFrame){ root, min, max };
-
-    while (top > 0) {
-        BstFrame f = stack[--top];
-        if (!f.n) continue;
-        if (f.n->key <= f.mn || f.n->key >= f.mx) return 0;
-
-        if (f.n->right) stack[top++] = (BstFrame){ f.n->right, f.n->key, f.mx };
-        if (f.n->left)  stack[top++] = (BstFrame){ f.n->left,  f.mn, f.n->key };
-    }
-
-    return 1;
+    if (root->key <= min || root->key >= max) return 0;
+    return splay_is_valid_bst(root->left, min, root->key) &&
+        splay_is_valid_bst(root->right, root->key, max);
 }
+
 
 // ------------------------------------------------------------
 // Координаты и анимация
@@ -196,53 +126,17 @@ void splay_assign_coords(SplayNode* root, int depth, int* counter) {
 
 void splay_animate_step(SplayNode* root) {
     if (!root) return;
-
-    SplayNode* stack[SPLAY_MAX_STACK];
-    int top = 0;
-    stack[top++] = root;
-
-    while (top > 0) {
-        SplayNode* n = stack[--top];
-
-        float dx = n->target_x - n->x;
-        float dy = n->target_y - n->y;
-
-        if (dx > 1.0f || dx < -1.0f)
-            n->x += dx * SP_ANIM_SPEED;
-        else
-            n->x = n->target_x;
-
-        if (dy > 1.0f || dy < -1.0f)
-            n->y += dy * SP_ANIM_SPEED;
-        else
-            n->y = n->target_y;
-
-        if (n->right) stack[top++] = n->right;
-        if (n->left)  stack[top++] = n->left;
-    }
+    root->x += (root->target_x - root->x) * SP_ANIM_SPEED;
+    root->y += (root->target_y - root->y) * SP_ANIM_SPEED;
+    splay_animate_step(root->left);
+    splay_animate_step(root->right);
 }
 
 int splay_is_animating(SplayNode* root) {
     if (!root) return 0;
-
-    SplayNode* stack[SPLAY_MAX_STACK];
-    int top = 0;
-    stack[top++] = root;
-
-    while (top > 0) {
-        SplayNode* n = stack[--top];
-
-        float dx = n->x - n->target_x;
-        if (dx > 1.0f || dx < -1.0f) return 1;
-
-        float dy = n->y - n->target_y;
-        if (dy > 1.0f || dy < -1.0f) return 1;
-
-        if (n->right) stack[top++] = n->right;
-        if (n->left)  stack[top++] = n->left;
-    }
-
-    return 0;
+    if (fabsf(root->x - root->target_x) > 1.0f ||
+        fabsf(root->y - root->target_y) > 1.0f) return 1;
+    return splay_is_animating(root->left) || splay_is_animating(root->right);
 }
 
 void splay_teleport_all(SplayNode* root) {
@@ -279,23 +173,10 @@ static SplayNode* find_parent(SplayNode* root, SplayNode* target, SplayNode** pa
         *parent = root;
         return target;
     }
-
-    SplayNode* stack[SPLAY_MAX_STACK];
-    int top = 0;
-    stack[top++] = root;
-
-    while (top > 0) {
-        SplayNode* n = stack[--top];
-        if (n->left == target || n->right == target) {
-            *parent = n;
-            return target;
-        }
-        if (n->right) stack[top++] = n->right;
-        if (n->left)  stack[top++] = n->left;
-    }
-
-    return NULL;
+    { SplayNode* r = find_parent(root->left, target, parent); if (r) return r; }
+    return find_parent(root->right, target, parent);
 }
+
 
 // Публичные повороты (подшивают результат к родителю)
 SplayNode* splay_rotate_left(SplayNode* root, SplayNode* x) {
