@@ -1,4 +1,4 @@
-﻿#include "splay_viz.h"
+#include "splay_viz.h"
 #include "render.h"
 #include "menu.h"
 #include <GL/glut.h>
